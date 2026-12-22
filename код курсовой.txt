@@ -1,0 +1,221 @@
+// Система генерации геометрических прогрессий и анализа их свойств
+#include <iostream>
+#include <vector>
+#include <cmath>
+#include <string>
+#include <iomanip>
+#include <algorithm>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+using namespace std;
+
+typedef vector<double> Vec;
+
+const double EPS = 1e-9;     // порог машинной точности
+const int MAX_N = 30;        // максимальное число членов прогрессии
+const int MAX_STEPS = 10000; // предел числа шагов в обратной задаче
+
+// n-й член прогрессии: b_n = b1 * q^(n-1)
+double nthTerm(double b1, double q, int n) {
+    return b1 * pow(q, n - 1);
+}
+
+// Сумма первых n членов; при q = 1 формула вырождается в b1 * n
+double sumN(double b1, double q, int n) {
+    if (fabs(q - 1) < EPS) return b1 * n;
+    return b1 * (1 - pow(q, n)) / (1 - q);
+}
+
+// Генерация первых n членов прогрессии
+Vec generate(double b1, double q, int n) {
+    Vec b;
+    double cur = b1;
+    for (int i = 0; i < n; i++) {
+        b.push_back(cur);
+        cur *= q;
+    }
+    return b;
+}
+
+// Тип прогрессии по знакам и модулю знаменателя
+string classify(double b1, double q) {
+    if (fabs(q - 1) < EPS) return "постоянная";
+    if (q < 0) return "знакочередующаяся";
+    if ((q > 1 && b1 > 0) || (q < 1 && b1 < 0)) return "возрастающая";
+    return "убывающая";
+}
+
+// Обратная задача 1: минимальное n, при котором S_n >= target (-1, если недостижимо)
+int minTermsForSum(double b1, double q, double target) {
+    double sum = 0, cur = b1;
+    for (int n = 1; n <= MAX_STEPS; n++) {
+        sum += cur;
+        if (sum >= target) return n;
+        cur *= q;
+    }
+    return -1;
+}
+
+// Обратная задача 2: знаменатель по b1, b_n и номеру n
+bool findRatio(double b1, double bn, int n, double& q) {
+    double ratio = bn / b1;
+    int k = n - 1;
+    if (ratio > 0) { q = pow(ratio, 1.0 / k); return true; }
+    if (k % 2 == 1) { q = -pow(-ratio, 1.0 / k); return true; }
+    return false;   // чётная степень не может дать отрицательное число
+}
+
+// Анализ последовательности: является ли она геометрической прогрессией
+bool isGeometric(const Vec& a, double& q) {
+    q = a[1] / a[0];
+    for (size_t i = 1; i < a.size(); i++)
+        if (fabs(a[i] - a[i - 1] * q) > EPS * max(1.0, fabs(a[i]))) return false;
+    return true;
+}
+
+// Чтение числа с проверкой, что введено именно число
+bool readNumber(double& x) {
+    if (cin >> x) return true;
+    cin.clear();
+    cin.ignore(10000, '\n');
+    return false;
+}
+
+int main() {
+#ifdef _WIN32
+    SetConsoleOutputCP(65001);
+    SetConsoleCP(65001);
+#endif
+    cout << fixed;
+    cout << "Система генерации геометрических прогрессий\n";
+    cout << "1 - Прямая задача (что будет, если...)\n";
+    cout << "2 - Обратная задача (как сделать, чтобы...)\n";
+    cout << "3 - Анализ заданной последовательности\n";
+    cout << "Выберите режим: ";
+    double mode;
+    if (!readNumber(mode)) { cout << "Ошибка: режим должен быть числом\n"; return 1; }
+
+    if (mode == 1) {
+        double b1, q, nd;
+        cout << "Первый член b1: ";
+        if (!readNumber(b1)) { cout << "Ошибка: b1 должно быть числом\n"; return 1; }
+        cout << "Знаменатель q: ";
+        if (!readNumber(q)) { cout << "Ошибка: q должно быть числом\n"; return 1; }
+        cout << "Число членов n (1.." << MAX_N << "): ";
+        if (!readNumber(nd)) { cout << "Ошибка: n должно быть числом\n"; return 1; }
+        int n = (int)nd;
+        if (fabs(b1) < EPS) { cout << "Ошибка: первый член не может быть равен нулю\n"; return 1; }
+        if (fabs(q) < EPS) { cout << "Ошибка: знаменатель не может быть равен нулю\n"; return 1; }
+        if (n != nd || n < 1 || n > MAX_N) {
+            cout << "Ошибка: n должно быть целым числом от 1 до " << MAX_N << "\n";
+            return 1;
+        }
+        Vec b = generate(b1, q, n);
+        cout << "\nТип прогрессии: " << classify(b1, q) << "\n";
+        cout << "Члены прогрессии:\n";
+        for (int i = 0; i < n; i++)
+            cout << "b" << i + 1 << " = " << setprecision(2) << b[i] << "\n";
+        cout << "n-й член: " << setprecision(2) << nthTerm(b1, q, n) << "\n";
+        cout << "Сумма " << n << " членов: " << setprecision(2) << sumN(b1, q, n) << "\n";
+        if (q > 0)
+            cout << "Изменение за шаг: " << setprecision(1) << (q - 1) * 100 << "%\n";
+        if (fabs(q) < 1)
+            cout << "Прогрессия сходится, сумма ряда: " << setprecision(2) << b1 / (1 - q) << "\n";
+        else
+            cout << "Прогрессия расходится (|q| >= 1)\n";
+    }
+    else if (mode == 2) {
+        cout << "1 - Найти число членов для накопления суммы\n";
+        cout << "2 - Найти знаменатель по первому и n-му членам\n";
+        cout << "Выберите задачу: ";
+        double sub;
+        if (!readNumber(sub)) { cout << "Ошибка: номер задачи должен быть числом\n"; return 1; }
+        if (sub == 1) {
+            double b1, q, target;
+            cout << "Первый член b1 (> 0): ";
+            if (!readNumber(b1)) { cout << "Ошибка: b1 должно быть числом\n"; return 1; }
+            cout << "Знаменатель q (> 0): ";
+            if (!readNumber(q)) { cout << "Ошибка: q должно быть числом\n"; return 1; }
+            cout << "Целевая сумма: ";
+            if (!readNumber(target)) { cout << "Ошибка: сумма должна быть числом\n"; return 1; }
+            if (b1 <= 0 || q <= 0 || target <= 0) {
+                cout << "Ошибка: b1, q и целевая сумма должны быть положительными\n";
+                return 1;
+            }
+            int n = minTermsForSum(b1, q, target);
+            if (n < 0) {
+                cout << "Цель недостижима: ";
+                if (q < 1)
+                    cout << "сумма ряда не превышает " << setprecision(2) << b1 / (1 - q) << "\n";
+                else
+                    cout << "за " << MAX_STEPS << " шагов сумма не достигнута\n";
+                return 1;
+            }
+            cout << "\nНеобходимое число членов: " << n << "\n";
+            cout << "Достигнутая сумма: " << setprecision(2) << sumN(b1, q, n) << "\n";
+        }
+        else if (sub == 2) {
+            double b1, bn, nd, q;
+            cout << "Первый член b1: ";
+            if (!readNumber(b1)) { cout << "Ошибка: b1 должно быть числом\n"; return 1; }
+            cout << "n-й член bn: ";
+            if (!readNumber(bn)) { cout << "Ошибка: bn должно быть числом\n"; return 1; }
+            cout << "Номер n (2.." << MAX_N << "): ";
+            if (!readNumber(nd)) { cout << "Ошибка: n должно быть числом\n"; return 1; }
+            int n = (int)nd;
+            if (fabs(b1) < EPS || fabs(bn) < EPS) {
+                cout << "Ошибка: члены прогрессии не могут быть равны нулю\n";
+                return 1;
+            }
+            if (n != nd || n < 2 || n > MAX_N) {
+                cout << "Ошибка: n должно быть целым числом от 2 до " << MAX_N << "\n";
+                return 1;
+            }
+            if (!findRatio(b1, bn, n, q)) {
+                cout << "Ошибка: вещественного знаменателя не существует\n";
+                return 1;
+            }
+            cout << "\nЗнаменатель q: " << setprecision(4) << q << "\n";
+            if (bn / b1 > 0 && (n - 1) % 2 == 0)
+                cout << "Второе решение: q = " << setprecision(4) << -q << "\n";
+            if (q > 0)
+                cout << "Изменение за шаг: " << setprecision(2) << (q - 1) * 100 << "%\n";
+        }
+        else {
+            cout << "Ошибка: неизвестный номер задачи\n";
+            return 1;
+        }
+    }
+    else if (mode == 3) {
+        double kd;
+        cout << "Количество членов k (2..10): ";
+        if (!readNumber(kd)) { cout << "Ошибка: k должно быть числом\n"; return 1; }
+        int k = (int)kd;
+        if (k != kd || k < 2 || k > 10) {
+            cout << "Ошибка: k должно быть целым числом от 2 до 10\n";
+            return 1;
+        }
+        Vec a(k);
+        cout << "Члены последовательности: ";
+        for (int i = 0; i < k; i++)
+            if (!readNumber(a[i])) { cout << "Ошибка: член последовательности должен быть числом\n"; return 1; }
+        for (int i = 0; i < k; i++)
+            if (fabs(a[i]) < EPS) { cout << "Ошибка: нулевой член, прогрессия невозможна\n"; return 1; }
+        double q;
+        if (!isGeometric(a, q)) {
+            cout << "\nПоследовательность не является геометрической прогрессией\n";
+            return 0;
+        }
+        cout << "\nПоследовательность является геометрической прогрессией\n";
+        cout << "Знаменатель q: " << setprecision(4) << q << "\n";
+        cout << "Тип прогрессии: " << classify(a[0], q) << "\n";
+        cout << "Сумма заданных членов: " << setprecision(2) << sumN(a[0], q, k) << "\n";
+        cout << "Следующий член: " << setprecision(2) << nthTerm(a[0], q, k + 1) << "\n";
+    }
+    else {
+        cout << "Ошибка: неизвестный режим работы\n";
+        return 1;
+    }
+    return 0;
+}
